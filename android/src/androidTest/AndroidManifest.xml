@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The plugin declares no health type (0.3.0); the tests run as an app that declares steps. -->
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+
+    <application>
+        <activity
+            android:name="dev.pam.health.HealthTestActivity"
+            android:exported="false" />
+        <!-- Health Connect shows its permission screen only to an app with a privacy policy screen:
+             ACTION_SHOW_PERMISSIONS_RATIONALE up to Android 13, VIEW_PERMISSION_USAGE from 14. -->
+        <activity
+            android:name="dev.pam.health.HealthRationaleTestActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+        <activity-alias
+            android:name="dev.pam.health.ViewPermissionUsageTestActivity"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+            android:targetActivity="dev.pam.health.HealthRationaleTestActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
+    </application>
+</manifest>

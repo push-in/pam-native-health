@@ -1,2 +1,115 @@
 <?php
-declare(strict_types=1);$roots=['Pam\\Native\\Health\\'=>dirname(__DIR__).'/src/','Pam\\Native\\'=>dirname(__DIR__,2).'/../pam-native/packages/native/src/'];spl_autoload_register(static function(string$c)use($roots){foreach($roots as$p=>$r)if(str_starts_with($c,$p)){$f=$r.str_replace('\\','/',substr($c,strlen($p))).'.php';if(is_file($f))require$f;return;}});use Pam\Native\Health\HealthDataType;use Pam\Native\Health\HealthSample;if(array_map(fn($x)=>$x->value,HealthDataType::cases())!==[1,2,3,4,5]){echo"FAIL enum\n";exit(1);}try{new HealthSample('x',HealthDataType::Steps,NAN,1,0);echo"FAIL sample\n";exit(1);}catch(InvalidArgumentException){}echo"PASS health types and samples validate\n1 tests, 0 failures\n";
+
+declare(strict_types=1);
+
+use Pam\Native\Health\Health;
+use Pam\Native\Health\HealthAuthorization;
+use Pam\Native\Health\HealthDataType;
+use Pam\Native\Health\HealthSample;
+use Pam\Native\Internal\Runtime;
+use Pam\Native\Internal\Wire;
+use Pam\Native\ModuleResultStatus;
+
+require __DIR__.'/harness.php';
+
+$assert(array_map(static fn (HealthDataType $type) => $type->value, HealthDataType::cases()) === [1, 2, 3, 4, 5], 'HealthDataType wire values changed.');
+try {
+    new HealthSample('x', HealthDataType::Steps, NAN, 1, 0);
+    $assert(false, 'HealthSample must reject a non-finite value.');
+} catch (InvalidArgumentException) {
+    $assert(true, 'HealthSample rejects a non-finite value.');
+}
+
+$health = new Health();
+
+// authorize: the payload names the types; the answer comes when the screen closes.
+$answer = null;
+$request = $health->requestAuthorization(
+    [HealthDataType::Steps, HealthDataType::HeartRate],
+    [HealthDataType::Steps],
+    static function (bool $granted, ?string $error, ?HealthAuthorization $authorization = null) use (&$answer): void {
+        $answer = [$granted, $error, $authorization];
+    },
+);
+$call = $lastCall();
+$assert(
+    $call['module'] === 'health' && $call['method'] === 'authorize'
+        && Wire::decodeMap($call['payload']) === ['read' => '[1,2]', 'write' => '[1]'],
+    'requestAuthorization must send the requested read and write types.',
+);
+$assert($answer === null, 'requestAuthorization must not answer before the native side does.');
+
+// Android, the user granted only part of it.
+Runtime::dispatchModuleResult($request, ModuleResultStatus::Success->value, Wire::map(['read' => '[1]', 'write' => '[1]']));
+$assert(
+    is_array($answer) && $answer[0] === false && $answer[1] === null
+        && $answer[2] instanceof HealthAuthorization
+        && $answer[2]->read === [HealthDataType::Steps] && $answer[2]->write === [HealthDataType::Steps],
+    'A partial grant must answer granted=false with the types the user granted.',
+);
+
+// Android, the user denied everything.
+$answer = null;
+$request = $health->requestAuthorization([HealthDataType::Weight], [], static function (bool $granted, ?string $error, ?HealthAuthorization $authorization = null) use (&$answer): void {
+    $answer = [$granted, $error, $authorization];
+});
+Runtime::dispatchModuleResult($request, ModuleResultStatus::Success->value, Wire::map(['read' => '[]', 'write' => '[]']));
+$assert(
+    is_array($answer) && $answer[0] === false && $answer[1] === null
+        && $answer[2] instanceof HealthAuthorization && $answer[2]->read === [] && $answer[2]->write === [],
+    'A denial must answer granted=false with no granted types, not an error.',
+);
+
+// Android, everything granted.
+$answer = null;
+$request = $health->requestAuthorization([HealthDataType::Sleep], [HealthDataType::Weight], static function (bool $granted, ?string $error, ?HealthAuthorization $authorization = null) use (&$answer): void {
+    $answer = [$granted, $error, $authorization];
+});
+Runtime::dispatchModuleResult($request, ModuleResultStatus::Success->value, Wire::map(['read' => '[5]', 'write' => '[3]']));
+$assert(is_array($answer) && $answer[0] === true && $answer[2]?->covers([HealthDataType::Sleep], [HealthDataType::Weight]) === true, 'A full grant must answer granted=true.');
+
+// Android, a type the app does not declare: the configuration error reaches $error.
+$answer = null;
+$message = 'configuration: the app does not declare android.permission.health.READ_STEPS: add it to "android.permissions" in pam-native.json';
+$request = $health->requestAuthorization([HealthDataType::Steps], [], static function (bool $granted, ?string $error, ?HealthAuthorization $authorization = null) use (&$answer): void {
+    $answer = [$granted, $error, $authorization];
+});
+Runtime::dispatchModuleResult($request, ModuleResultStatus::Failure->value, $message);
+$assert($answer === [false, $message, null], 'The configuration error must reach the callback.');
+
+// iOS answers with no types: HealthKit hides read denials, so the sheet closing is the answer.
+$answer = null;
+$request = $health->requestAuthorization([HealthDataType::Steps], [], static function (bool $granted, ?string $error, ?HealthAuthorization $authorization = null) use (&$answer): void {
+    $answer = [$granted, $error, $authorization];
+});
+Runtime::dispatchModuleResult($request, ModuleResultStatus::Success->value, Wire::map([]));
+$assert($answer === [true, null, null], 'iOS must keep answering granted=true with no authorization.');
+
+// Callbacks written for 0.2 (two parameters) keep working.
+$legacy = null;
+$request = $health->requestAuthorization([HealthDataType::Steps], [], static function (bool $granted, ?string $error) use (&$legacy): void {
+    $legacy = [$granted, $error];
+});
+Runtime::dispatchModuleResult($request, ModuleResultStatus::Success->value, Wire::map(['read' => '[]', 'write' => '[]']));
+$assert($legacy === [false, null], 'A two-parameter callback must still be called.');
+
+// Unknown wire values from a newer native side are ignored, not fatal.
+$assert(HealthAuthorization::decodeTypes('[1,99,"2"]') === [HealthDataType::Steps] && HealthAuthorization::decodeTypes('nope') === [], 'decodeTypes must keep only known integer types.');
+
+// Android permissions: the plugin declares no health data type; the app lists the ones it uses.
+$plugin = json_decode((string) file_get_contents(dirname(__DIR__).'/pam-native.plugin.json'), true, flags: JSON_THROW_ON_ERROR);
+$pluginHealth = array_filter($plugin['android']['permissions'] ?? [], static fn (string $p) => str_starts_with($p, 'android.permission.health.'));
+$assert($pluginHealth === [], 'pam-native.plugin.json must not declare health permissions: '.implode(', ', $pluginHealth));
+$manifest = new DOMDocument();
+$manifest->load(dirname(__DIR__).'/android/src/main/AndroidManifest.xml');
+$aarHealth = [];
+foreach ($manifest->getElementsByTagName('uses-permission') as $element) {
+    $name = $element->getAttributeNS('http://schemas.android.com/apk/res/android', 'name');
+    if (str_starts_with($name, 'android.permission.health.')) {
+        $aarHealth[] = $name;
+    }
+}
+$assert($aarHealth === [], 'The AAR manifest must not declare health permissions: '.implode(', ', $aarHealth));
+
+echo "PASS health authorization, types and samples validate\n";
+echo "{$tests} tests, 0 failures\n";
