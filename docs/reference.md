@@ -21,6 +21,8 @@ use Pam\Native\Health\HealthAuthorization;
 use Pam\Native\Health\HealthDataType;
 
 $health = new Health();
+// Once, at boot: Health Connect links to it from its permission screen (Android needs it first).
+$health->privacyPolicy('https://example.com/privacy');
 $types = [HealthDataType::Steps, HealthDataType::HeartRate];
 
 $health->requestAuthorization($types, [], function (bool $granted, ?string $error, ?HealthAuthorization $authorization) use ($health): void {

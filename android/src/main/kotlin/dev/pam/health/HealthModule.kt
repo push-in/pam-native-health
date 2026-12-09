@@ -27,7 +27,7 @@ import kotlin.reflect.KClass
 class HealthModule(private val context:Context,private val declaredPermissions:Set<String>?=null):NativeModule{private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO);private val main=Handler(Looper.getMainLooper())
  /** Permissions in the app's merged manifest: the app lists the health types it uses in "android.permissions". */
  private val declared:Set<String> by lazy{declaredPermissions?:runCatching{val packages=context.packageManager;val info=if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.TIRAMISU)packages.getPackageInfo(context.packageName,PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong())) else @Suppress("DEPRECATION") packages.getPackageInfo(context.packageName,PackageManager.GET_PERMISSIONS);info.requestedPermissions.orEmpty().toSet()}.getOrDefault(emptySet())}
- override fun invoke(method:String,payload:ByteArray,completion:ModuleCompletion){val v=runCatching{WireMap.decode(payload)}.getOrElse{completion.fail(it);return};when(method){"availability"->completion.ok(mapOf("availability" to WireValue.Integer(when(HealthConnectClient.getSdkStatus(context)){HealthConnectClient.SDK_AVAILABLE->1;HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED->3;else->2})));"authorize"->authorize(v,completion);else->scope.launch{runCatching{when(method){"needsAuthorization"->needsAuthorization(v);"read"->read(v);"write"->write(v);else->error("Unknown method: $method")}}.onSuccess{completion.ok(it)}.onFailure{completion.fail(it)}}}}
+ override fun invoke(method:String,payload:ByteArray,completion:ModuleCompletion){val v=runCatching{WireMap.decode(payload)}.getOrElse{completion.fail(it);return};when(method){"availability"->completion.ok(mapOf("availability" to WireValue.Integer(when(HealthConnectClient.getSdkStatus(context)){HealthConnectClient.SDK_AVAILABLE->1;HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED->3;else->2})));"authorize"->authorize(v,completion);"privacyPolicy"->runCatching{HealthPrivacyPolicy.store(context,v.text("url"))}.onSuccess{completion.ok()}.onFailure{completion.fail(it)};else->scope.launch{runCatching{when(method){"needsAuthorization"->needsAuthorization(v);"read"->read(v);"write"->write(v);else->error("Unknown method: $method")}}.onSuccess{completion.ok(it)}.onFailure{completion.fail(it)}}}}
  private fun client()=HealthConnectClient.getOrCreate(context)
  /**
   * Opens the Health Connect screen and answers with the requested types the user granted, once the
@@ -38,6 +38,7 @@ class HealthModule(private val context:Context,private val declaredPermissions:S
   val(read,write,requested)=runCatching{val r=types(v,"read");val w=types(v,"write");Triple(r,w,HealthPermissions.requested(r,w))}.getOrElse{completion.fail(it);return}
   val undeclared=HealthPermissions.undeclared(requested,declared)
   if(undeclared.isNotEmpty()){completion.fail(IllegalStateException(HealthPermissions.configurationError(undeclared)));return}
+  if(HealthPrivacyPolicy.load(context)==null){completion.fail(IllegalStateException(HealthPrivacyPolicy.MISSING));return}
   val host=context as? ActivityResultHost
   if(host==null){completion.fail(IllegalStateException("Health authorization requires the PAM Native activity."));return}
   main.post{

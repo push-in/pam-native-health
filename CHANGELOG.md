@@ -14,15 +14,22 @@
   was started, before the user decided.
 - Android: requesting a type the app does not declare fails before the screen opens, with a `configuration:` error
   naming the lines to add to `pam-native.json`.
-- The Android module has a standalone Gradle harness (`android/`) for compiling, linting and its JVM tests.
+- Android: the plugin provides the privacy policy screen Health Connect requires before it shows its permission
+  screen (`ACTION_SHOW_PERMISSIONS_RATIONALE`, and `VIEW_PERMISSION_USAGE` with the `HEALTH_PERMISSIONS` category from
+  Android 14). It opens in the browser the https URL registered with the new `Health::privacyPolicy()`; Android's
+  `requestAuthorization()` fails with `HealthError::Configuration` until one is registered.
+- `HealthError` (`Configuration`, `Platform`) reads the `"<code>: <detail>"` failures, like `LocationError`.
+- The Android module has a standalone Gradle harness (`android/`) for compiling, linting and its JVM and
+  instrumented tests.
 
 ### Upgrading
 
 1. Add the permissions of the types the app requests to `android.permissions` in `pam-native.json` (README,
    "Permissions and requirements"). Without them `requestAuthorization()` fails with a `configuration:` error.
-2. On Android, `$granted` now means the user granted every requested type. Code that read it as "the screen opened"
+2. Call `$health->privacyPolicy('https://…')` at boot; on Android `requestAuthorization()` fails until it is set.
+3. On Android, `$granted` now means the user granted every requested type. Code that read it as "the screen opened"
    gets `false` after a denial or a partial grant; use the third argument for the granted types.
-3. iOS does not change.
+4. iOS does not change.
 
 ## 0.1.2 - 2026-08-24
 

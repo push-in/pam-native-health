@@ -1,6 +1,8 @@
 package dev.pam.health
 
 import android.app.Activity
+import android.app.Instrumentation
+import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 import androidx.health.connect.client.HealthConnectClient
@@ -35,6 +37,8 @@ class HealthModuleInstrumentedTest {
 
     @Before
     fun setUp() {
+        clearPrivacyPolicy()
+        HealthPrivacyPolicy.store(context, POLICY)
         activity = instrumentation.startActivitySync(
             Intent(context, HealthTestActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
@@ -57,6 +61,51 @@ class HealthModuleInstrumentedTest {
             "configuration: the app does not declare android.permission.health.READ_HEART_RATE, " +
                 "android.permission.health.WRITE_STEPS: add them to \"android.permissions\" in pam-native.json",
             answer.body.decodeToString(),
+        )
+    }
+
+    @Test
+    fun withoutAPrivacyPolicyTheCallFailsBeforeTheScreenOpens() {
+        clearPrivacyPolicy()
+        val missing = authorize(HealthModule(activity!!), read = "[1]", write = "[]")
+        assertTrue(missing.await(5, TimeUnit.SECONDS))
+        assertEquals(ModuleResultStatus.FAILURE, missing.status)
+        assertEquals(HealthPrivacyPolicy.MISSING, missing.body.decodeToString())
+
+        val plainHttp = call(HealthModule(activity!!), "privacyPolicy", mapOf("url" to WireValue.Text("http://example.com/")))
+        assertEquals(ModuleResultStatus.FAILURE, plainHttp.status)
+        assertEquals(HealthPrivacyPolicy.INVALID, plainHttp.body.decodeToString())
+
+        val saved = call(HealthModule(activity!!), "privacyPolicy", mapOf("url" to WireValue.Text(POLICY)))
+        assertEquals(ModuleResultStatus.SUCCESS, saved.status)
+        assertEquals(POLICY, HealthPrivacyPolicy.load(context))
+    }
+
+    @Test
+    fun healthConnectsLinkOpensTheRegisteredPrivacyPolicy() {
+        assertEquals(POLICY, openPrivacyPolicyScreen())
+    }
+
+    @Test
+    fun withoutARegisteredPolicyTheScreenClosesWithoutOpeningAnything() {
+        clearPrivacyPolicy()
+        assertEquals(null, openPrivacyPolicyScreen())
+    }
+
+    @Test
+    fun healthConnectFindsThePrivacyPolicyScreenOfTheApp() {
+        val packages = context.packageManager
+        val rationale = Intent("androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE").setPackage(context.packageName)
+        assertEquals(
+            HealthPrivacyPolicyActivity::class.java.name,
+            packages.queryIntentActivities(rationale, 0).single().activityInfo.name,
+        )
+        val usage = Intent(Intent.ACTION_VIEW_PERMISSION_USAGE)
+            .addCategory("android.intent.category.HEALTH_PERMISSIONS")
+            .setPackage(context.packageName)
+        assertEquals(
+            "dev.pam.health.HealthPermissionUsageActivity",
+            packages.queryIntentActivities(usage, 0).single().activityInfo.name,
         )
     }
 
@@ -128,6 +177,48 @@ class HealthModuleInstrumentedTest {
             answer.completion,
         )
         return answer
+    }
+
+    private fun call(module: HealthModule, method: String, values: Map<String, WireValue>): Answer {
+        val answer = Answer()
+        module.invoke(method, WireMap.encode(values), answer.completion)
+        assertTrue("$method answers", answer.await(5, TimeUnit.SECONDS))
+        return answer
+    }
+
+    private fun clearPrivacyPolicy() {
+        context.getSharedPreferences("dev.pam.health", Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    /**
+     * Starts the screen the way Health Connect does (by its action, in this package) and returns the
+     * URL it hands to the browser, or null when it opens nothing. The browser is intercepted.
+     */
+    private fun openPrivacyPolicyScreen(): String? {
+        val opened = AtomicReference<String?>()
+        val browser = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
+                if (intent.action != Intent.ACTION_VIEW) return null
+                opened.set(intent.dataString)
+                return Instrumentation.ActivityResult(Activity.RESULT_OK, null)
+            }
+        }
+        instrumentation.addMonitor(browser)
+        try {
+            val rationale = Intent("androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE")
+                .setPackage(context.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(rationale)
+            val deadline = SystemClock.uptimeMillis() + 5_000
+            while (opened.get() == null && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(100)
+            return opened.get()
+        } finally {
+            instrumentation.removeMonitor(browser)
+        }
+    }
+
+    private companion object {
+        const val POLICY = "https://example.com/privacy"
     }
 
     private fun shell(command: String) {
