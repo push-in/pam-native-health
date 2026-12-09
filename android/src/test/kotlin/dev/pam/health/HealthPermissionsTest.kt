@@ -1,0 +1,72 @@
+package dev.pam.health
+
+import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.SleepSessionRecord
+import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.records.WeightRecord
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class HealthPermissionsTest {
+    @Test
+    fun eachTypeMapsToTheHealthConnectPermissionsOfItsRecord() {
+        val records = listOf(
+            1 to StepsRecord::class,
+            2 to HeartRateRecord::class,
+            3 to WeightRecord::class,
+            4 to ActiveCaloriesBurnedRecord::class,
+            5 to SleepSessionRecord::class,
+        )
+        for ((type, record) in records) {
+            assertEquals(HealthPermission.getReadPermission(record), HealthPermissions.read(type))
+            assertEquals(HealthPermission.getWritePermission(record), HealthPermissions.write(type))
+        }
+        assertThrows(IllegalArgumentException::class.java) { HealthPermissions.read(6) }
+    }
+
+    @Test
+    fun undeclaredTypesAreAConfigurationErrorNamingTheLinesToAdd() {
+        val requested = HealthPermissions.requested(read = listOf(1, 2), write = listOf(1))
+        val declared = setOf("android.permission.health.READ_STEPS")
+
+        val undeclared = HealthPermissions.undeclared(requested, declared)
+
+        assertEquals(
+            listOf("android.permission.health.READ_HEART_RATE", "android.permission.health.WRITE_STEPS"),
+            undeclared,
+        )
+        assertEquals(
+            "configuration: the app does not declare android.permission.health.READ_HEART_RATE, " +
+                "android.permission.health.WRITE_STEPS: add them to \"android.permissions\" in pam-native.json",
+            HealthPermissions.configurationError(undeclared),
+        )
+        assertEquals(
+            "configuration: the app does not declare android.permission.health.READ_STEPS: " +
+                "add it to \"android.permissions\" in pam-native.json",
+            HealthPermissions.configurationError(listOf("android.permission.health.READ_STEPS")),
+        )
+        assertEquals(emptyList<String>(), HealthPermissions.undeclared(requested, requested))
+    }
+
+    @Test
+    fun theAnswerListsOnlyTheRequestedTypesTheUserGranted() {
+        val granted = setOf(
+            "android.permission.health.READ_STEPS",
+            "android.permission.health.WRITE_WEIGHT",
+            // Granted earlier but not requested now: not part of this answer.
+            "android.permission.health.READ_SLEEP",
+        )
+
+        assertEquals(
+            listOf(1) to listOf(3),
+            HealthPermissions.grantedTypes(granted, read = listOf(1, 2), write = listOf(3, 1)),
+        )
+        assertEquals(
+            emptyList<Int>() to emptyList<Int>(),
+            HealthPermissions.grantedTypes(emptySet(), read = listOf(1), write = listOf(1)),
+        )
+    }
+}
