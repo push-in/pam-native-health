@@ -35,7 +35,7 @@ class HealthModule(private val context:Context,private val declaredPermissions:S
   * not offer them, and the app would read the refusal as the user's.
   */
  private fun authorize(v:Map<String,WireValue>,completion:ModuleCompletion){
-  val read=types(v,"read");val write=types(v,"write");val requested=HealthPermissions.requested(read,write)
+  val(read,write,requested)=runCatching{val r=types(v,"read");val w=types(v,"write");Triple(r,w,HealthPermissions.requested(r,w))}.getOrElse{completion.fail(it);return}
   val undeclared=HealthPermissions.undeclared(requested,declared)
   if(undeclared.isNotEmpty()){completion.fail(IllegalStateException(HealthPermissions.configurationError(undeclared)));return}
   val host=context as? ActivityResultHost

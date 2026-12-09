@@ -61,6 +61,15 @@ class HealthModuleInstrumentedTest {
     }
 
     @Test
+    fun anUnknownTypeFailsTheCallInsteadOfThrowing() {
+        val answer = authorize(HealthModule(activity!!), read = "[99]", write = "[]")
+
+        assertTrue(answer.await(5, TimeUnit.SECONDS))
+        assertEquals(ModuleResultStatus.FAILURE, answer.status)
+        assertEquals("Unsupported health type", answer.body.decodeToString())
+    }
+
+    @Test
     fun aDismissedScreenAnswersOnlyWhenItClosesWithNothingGranted() {
         assumeHealthConnect()
         shell("pm revoke ${context.packageName} android.permission.health.READ_STEPS")
