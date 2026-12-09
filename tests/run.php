@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Pam\Native\Health\Health;
 use Pam\Native\Health\HealthAuthorization;
 use Pam\Native\Health\HealthDataType;
+use Pam\Native\Health\HealthError;
 use Pam\Native\Health\HealthSample;
 use Pam\Native\Internal\Runtime;
 use Pam\Native\Internal\Wire;
@@ -92,6 +93,32 @@ $request = $health->requestAuthorization([HealthDataType::Steps], [], static fun
 });
 Runtime::dispatchModuleResult($request, ModuleResultStatus::Success->value, Wire::map(['read' => '[]', 'write' => '[]']));
 $assert($legacy === [false, null], 'A two-parameter callback must still be called.');
+
+// privacyPolicy(): https only, validated before the native call; the answer reaches the optional callback.
+$saved = null;
+$request = $health->privacyPolicy('https://example.com/privacy', static function (bool $ok, ?string $error) use (&$saved): void {
+    $saved = [$ok, $error];
+});
+$call = $lastCall();
+$assert($call['method'] === 'privacyPolicy' && Wire::decodeMap($call['payload']) === ['url' => 'https://example.com/privacy'], 'privacyPolicy must send the URL.');
+Runtime::dispatchModuleResult($request, ModuleResultStatus::Success->value, Wire::map([]));
+$assert($saved === [true, null], 'privacyPolicy must report the native answer.');
+$health->privacyPolicy('https://example.com/privacy');
+$assert($lastCall()['method'] === 'privacyPolicy', 'privacyPolicy works without a callback.');
+foreach (['http://example.com/privacy', 'https:///nohost', 'javascript:alert(1)', '', 'https://example.com/'.str_repeat('a', 2048), 'example.com/privacy'] as $bad) {
+    TestDiagnostics::$moduleCall = null;
+    try {
+        $health->privacyPolicy($bad);
+        $assert(false, "privacyPolicy({$bad}) must be refused.");
+    } catch (InvalidArgumentException) {
+        $assert(TestDiagnostics::$moduleCall === null, 'A refused privacy policy must not reach the native side.');
+    }
+}
+
+// HealthError reads the "<code>: <detail>" failures.
+$missing = "configuration: call Health::privacyPolicy('https://…') before requestAuthorization(): Health Connect opens the app's privacy policy from its permission screen";
+$assert(HealthError::fromFailure($missing) === HealthError::Configuration && str_starts_with(HealthError::detail($missing), 'call Health::privacyPolicy('), 'A configuration failure maps to HealthError::Configuration.');
+$assert(HealthError::fromFailure('Health authorization requires the PAM Native activity.') === HealthError::Platform && HealthError::detail('x') === 'x', 'Other failures map to HealthError::Platform.');
 
 // Unknown wire values from a newer native side are ignored, not fatal.
 $assert(HealthAuthorization::decodeTypes('[1,99,"2"]') === [HealthDataType::Steps] && HealthAuthorization::decodeTypes('nope') === [], 'decodeTypes must keep only known integer types.');
