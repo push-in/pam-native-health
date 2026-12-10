@@ -138,7 +138,9 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
-          script: .pam-native-core/android/gradlew -p android --no-daemon --console=plain -PpamNativeAndroid="$GITHUB_WORKSPACE/.pam-native-core/android" connectedDebugAndroidTest
+          # Not connectedDebugAndroidTest: it installs with -g, which grants the health
+          # permissions the dismiss test needs ungranted (push-in/pam-team#399).
+          script: sh .github/scripts/run-instrumented-tests.sh
       - name: Keep the lint and test reports
         if: always()
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
