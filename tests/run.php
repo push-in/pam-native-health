@@ -138,5 +138,15 @@ foreach ($manifest->getElementsByTagName('uses-permission') as $element) {
 }
 $assert($aarHealth === [], 'The AAR manifest must not declare health permissions: '.implode(', ', $aarHealth));
 
+// Android 9-13: Health Connect is the separate com.google.android.apps.healthdata app, which package visibility
+// hides unless the manifest queries it (the Health Connect "Get started" guide, step 3).
+$queried = [];
+foreach ($manifest->getElementsByTagName('queries') as $queries) {
+    foreach ($queries->getElementsByTagName('package') as $package) {
+        $queried[] = $package->getAttributeNS('http://schemas.android.com/apk/res/android', 'name');
+    }
+}
+$assert(in_array('com.google.android.apps.healthdata', $queried, true), 'The AAR manifest must query com.google.android.apps.healthdata, or Health Connect is unavailable on Android 9-13.');
+
 echo "PASS health authorization, types and samples validate\n";
 echo "{$tests} tests, 0 failures\n";

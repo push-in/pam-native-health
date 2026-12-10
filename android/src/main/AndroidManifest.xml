@@ -1,5 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- No health data permission: the app declares the types it uses in "android.permissions". -->
+    <!-- On Android 9-13 Health Connect is a separate app: without this entry, package visibility (API 30+)
+         hides it, getSdkStatus() answers SDK_UNAVAILABLE and getOrCreate() throws "Service not available". -->
+    <queries>
+        <package android:name="com.google.android.apps.healthdata" />
+    </queries>
     <application>
         <!-- Health Connect shows its permission screen only to an app with a privacy policy screen. -->
         <activity
