@@ -23,6 +23,9 @@
   Android 14). It opens in the browser the https URL registered with the new `Health::privacyPolicy()`; Android's
   `requestAuthorization()` fails with `HealthError::Configuration` until one is registered.
 - `HealthError` (`Configuration`, `Platform`) reads the `"<code>: <detail>"` failures, like `LocationError`.
+- Requires PAM Native 1.46 or later (`pushinbr/pam-native` `^1.46`, plugin `minimum` `1.46.0`): the authorization goes
+  through the core's `ActivityResultHost` and `PermissionHost.requestPamPermissionsAgain()`, which 1.46 introduced.
+  Composer keeps older apps on 0.2.x.
 - The Android module has a standalone Gradle harness (`android/`) for compiling, linting and its JVM and
   instrumented tests. `.github/scripts/run-instrumented-tests.sh` runs the instrumented ones on a device with nothing
   granted at install (Gradle's `connectedDebugAndroidTest` grants every declared permission).
@@ -34,7 +37,8 @@
 2. Call `$health->privacyPolicy('https://…')` at boot; on Android `requestAuthorization()` fails until it is set.
 3. On Android, `$granted` now means the user granted every requested type. Code that read it as "the screen opened"
    gets `false` after a denial or a partial grant; use the third argument for the granted types.
-4. iOS does not change.
+4. Update `pushinbr/pam-native` to 1.46 or later first.
+5. iOS does not change.
 
 ## 0.1.2 - 2026-08-24
 
