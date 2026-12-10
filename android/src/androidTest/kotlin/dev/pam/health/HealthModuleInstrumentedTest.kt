@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.health.connect.client.HealthConnectClient
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -121,14 +123,25 @@ class HealthModuleInstrumentedTest {
     @Test
     fun aDismissedScreenAnswersOnlyWhenItClosesWithNothingGranted() {
         assumeHealthConnect()
-        shell("pm revoke ${context.packageName} android.permission.health.READ_STEPS")
+        // Weight is declared by the test APK and granted by no test. Revoking a grant instead is
+        // not possible here: the platform kills the app's process after a revoke, and the app is
+        // this instrumentation.
+        assertEquals(
+            "READ_WEIGHT is already granted: install the test APK without -g " +
+                "(.github/scripts/run-instrumented-tests.sh does)",
+            PackageManager.PERMISSION_DENIED,
+            context.checkSelfPermission(READ_WEIGHT),
+        )
 
-        val answer = authorize(HealthModule(activity!!), read = "[1]", write = "[]")
+        val answer = authorize(HealthModule(activity!!), read = "[3]", write = "[]")
 
-        assertFalse("authorize must wait for the user's decision", answer.await(3, TimeUnit.SECONDS))
+        assertFalse(
+            "authorize must wait for the user's decision, got ${answer.describe()}",
+            answer.await(3, TimeUnit.SECONDS),
+        )
         shell("input keyevent KEYCODE_BACK")
         assertTrue("authorize must answer when the screen closes", answer.await(15, TimeUnit.SECONDS))
-        assertEquals(ModuleResultStatus.SUCCESS, answer.status)
+        assertEquals(answer.describe(), ModuleResultStatus.SUCCESS, answer.status)
         val values = WireMap.decode(answer.body)
         assertEquals("[]", (values["read"] as WireValue.Text).value)
         assertEquals("[]", (values["write"] as WireValue.Text).value)
@@ -137,17 +150,16 @@ class HealthModuleInstrumentedTest {
     @Test
     fun aGrantedTypeIsReportedWhenTheScreenCloses() {
         assumeHealthConnect()
-        shell("pm grant ${context.packageName} android.permission.health.READ_STEPS")
-        try {
-            val answer = authorize(HealthModule(activity!!), read = "[1]", write = "[]")
-            // With every type already granted Health Connect may close at once; otherwise dismiss it.
-            if (!answer.await(3, TimeUnit.SECONDS)) shell("input keyevent KEYCODE_BACK")
-            assertTrue(answer.await(15, TimeUnit.SECONDS))
-            assertEquals(ModuleResultStatus.SUCCESS, answer.status)
-            assertEquals("[1]", (WireMap.decode(answer.body)["read"] as WireValue.Text).value)
-        } finally {
-            shell("pm revoke ${context.packageName} android.permission.health.READ_STEPS")
-        }
+        // Never revoked afterwards: a revoke kills this process (see the test above).
+        shell("pm grant ${context.packageName} $READ_STEPS")
+        assertEquals(PackageManager.PERMISSION_GRANTED, context.checkSelfPermission(READ_STEPS))
+
+        val answer = authorize(HealthModule(activity!!), read = "[1]", write = "[]")
+        // With every type already granted Health Connect closes at once; otherwise dismiss it.
+        if (!answer.await(3, TimeUnit.SECONDS)) shell("input keyevent KEYCODE_BACK")
+        assertTrue(answer.await(15, TimeUnit.SECONDS))
+        assertEquals(answer.describe(), ModuleResultStatus.SUCCESS, answer.status)
+        assertEquals("[1]", (WireMap.decode(answer.body)["read"] as WireValue.Text).value)
     }
 
     private fun assumeHealthConnect() {
@@ -167,6 +179,7 @@ class HealthModuleInstrumentedTest {
         val status: ModuleResultStatus get() = result.get().first
         val body: ByteArray get() = result.get().second
         fun await(time: Long, unit: TimeUnit): Boolean = done.await(time, unit)
+        fun describe(): String = result.get()?.let { (status, body) -> "$status ${body.decodeToString()}" } ?: "no answer"
     }
 
     private fun authorize(module: HealthModule, read: String, write: String): Answer {
@@ -219,10 +232,14 @@ class HealthModuleInstrumentedTest {
 
     private companion object {
         const val POLICY = "https://example.com/privacy"
+        const val READ_STEPS = "android.permission.health.READ_STEPS"
+        const val READ_WEIGHT = "android.permission.health.READ_WEIGHT"
     }
 
+    /** Runs [command] to completion (the output is read to its end) and lets the UI settle. */
     private fun shell(command: String) {
-        instrumentation.uiAutomation.executeShellCommand(command).close()
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
+            .use { it.readBytes() }
         SystemClock.sleep(500)
     }
 }

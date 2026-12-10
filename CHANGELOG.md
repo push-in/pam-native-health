@@ -20,7 +20,8 @@
   `requestAuthorization()` fails with `HealthError::Configuration` until one is registered.
 - `HealthError` (`Configuration`, `Platform`) reads the `"<code>: <detail>"` failures, like `LocationError`.
 - The Android module has a standalone Gradle harness (`android/`) for compiling, linting and its JVM and
-  instrumented tests.
+  instrumented tests. `.github/scripts/run-instrumented-tests.sh` runs the instrumented ones on a device with nothing
+  granted at install (Gradle's `connectedDebugAndroidTest` grants every declared permission).
 
 ### Upgrading
 
