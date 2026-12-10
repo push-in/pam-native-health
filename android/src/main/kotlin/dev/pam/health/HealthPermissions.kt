@@ -1,5 +1,7 @@
 package dev.pam.health
 
+import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+
 /**
  * Health Connect permissions of each HealthDataType wire value, and the checks the authorization
  * makes before the system screen opens. The plugin declares none of them: Google Play expects an
@@ -34,6 +36,16 @@ internal object HealthPermissions {
     /** The requested read and write types that [granted] covers, in request order. */
     fun grantedTypes(granted: Set<String>, read: List<Int>, write: List<Int>): Pair<List<Int>, List<Int>> =
         read.filter { read(it) in granted } to write.filter { write(it) in granted }
+
+    /**
+     * The permissions to request as runtime permissions, when the Health Connect contract's intent
+     * is androidx's RequestMultiplePermissions (Android 14+, where health permissions are runtime
+     * permissions): only an ActivityResultRegistry can start that intent, so the activity calls
+     * requestPermissions() instead. Null for an intent the activity starts as is (Android 13 and
+     * lower, the Health Connect app's screen).
+     */
+    fun runtimeRequest(action: String?, permissions: Array<String>?): Array<String>? =
+        if (action == RequestMultiplePermissions.ACTION_REQUEST_PERMISSIONS && !permissions.isNullOrEmpty()) permissions else null
 
     private fun record(type: Int): String = records[type] ?: throw IllegalArgumentException("Unsupported health type")
 }

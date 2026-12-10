@@ -135,10 +135,8 @@ class HealthModuleInstrumentedTest {
 
         val answer = authorize(HealthModule(activity!!), read = "[3]", write = "[]")
 
-        assertFalse(
-            "authorize must wait for the user's decision, got ${answer.describe()}",
-            answer.await(3, TimeUnit.SECONDS),
-        )
+        val answeredEarly = answer.await(3, TimeUnit.SECONDS)
+        assertFalse("authorize must wait for the user's decision, got ${answer.describe()}", answeredEarly)
         shell("input keyevent KEYCODE_BACK")
         assertTrue("authorize must answer when the screen closes", answer.await(15, TimeUnit.SECONDS))
         assertEquals(answer.describe(), ModuleResultStatus.SUCCESS, answer.status)
@@ -204,8 +202,13 @@ class HealthModuleInstrumentedTest {
     }
 
     /**
-     * Starts the screen the way Health Connect does (by its action, in this package) and returns the
-     * URL it hands to the browser, or null when it opens nothing. The browser is intercepted.
+     * Starts the screen the way Health Connect does and returns the URL it hands to the browser, or
+     * null when it opens nothing. The browser is intercepted. Health Connect resolves the intent in
+     * the app's package and starts the activity it found by class name
+     * (HealthPermissionReader.getApplicationRationaleIntent, AOSP android14-release): the filter has
+     * no DEFAULT category, so an implicit start would find no activity. The test resolves the
+     * rationale action; the Android 14 alias requires START_VIEW_PERMISSION_USAGE, which only the
+     * system holds.
      */
     private fun openPrivacyPolicyScreen(): String? {
         val opened = AtomicReference<String?>()
@@ -218,10 +221,9 @@ class HealthModuleInstrumentedTest {
         }
         instrumentation.addMonitor(browser)
         try {
-            val rationale = Intent("androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE")
-                .setPackage(context.packageName)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(rationale)
+            val rationale = Intent("androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE").setPackage(context.packageName)
+            val screen = context.packageManager.queryIntentActivities(rationale, 0).single().activityInfo
+            context.startActivity(rationale.setClassName(screen.packageName, screen.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             val deadline = SystemClock.uptimeMillis() + 5_000
             while (opened.get() == null && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(100)
             return opened.get()
