@@ -6,7 +6,9 @@ import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.WeightRecord
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -68,5 +70,20 @@ class HealthPermissionsTest {
             emptyList<Int>() to emptyList<Int>(),
             HealthPermissions.grantedTypes(emptySet(), read = listOf(1), write = listOf(1)),
         )
+    }
+
+    @Test
+    fun androidFourteenRequestsAreRuntimePermissionRequests() {
+        // The action of the intent connect-client 1.1.0 builds on Android 14+ (RequestMultiplePermissions).
+        val permissions = arrayOf(HealthPermissions.read(1), HealthPermissions.read(3))
+        assertArrayEquals(
+            permissions,
+            HealthPermissions.runtimeRequest("androidx.activity.result.contract.action.REQUEST_PERMISSIONS", permissions),
+        )
+        // Android 13 and lower: the Health Connect app's own screen, started as is.
+        assertNull(HealthPermissions.runtimeRequest("androidx.health.ACTION_REQUEST_PERMISSIONS", permissions))
+        assertNull(HealthPermissions.runtimeRequest(null, permissions))
+        assertNull(HealthPermissions.runtimeRequest("androidx.activity.result.contract.action.REQUEST_PERMISSIONS", emptyArray()))
+        assertNull(HealthPermissions.runtimeRequest("androidx.activity.result.contract.action.REQUEST_PERMISSIONS", null))
     }
 }

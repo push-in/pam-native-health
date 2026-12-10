@@ -13,7 +13,9 @@ import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.health.connect.client.units.Energy
 import androidx.health.connect.client.units.Mass
+import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import dev.pam.nativeapp.ActivityResultHost
+import dev.pam.nativeapp.PermissionHost
 import dev.pam.nativeapp.modules.*
 import dev.pam.nativeapp.protocol.*
 import kotlinx.coroutines.*
@@ -43,14 +45,25 @@ class HealthModule(private val context:Context,private val declaredPermissions:S
   if(host==null){completion.fail(IllegalStateException("Health authorization requires the PAM Native activity."));return}
   main.post{
    if(!host.isActivityResultHostActive){completion.fail(IllegalStateException("Health authorization requires a visible activity."));return@post}
-   val contract=PermissionController.createRequestPermissionResultContract()
-   runCatching{host.launchForResult(contract.createIntent(context,requested)){_,_->
-    // The contract's result covers only this screen; the client knows every grant the app holds.
+   // The screen's own result covers only this request; the client knows every grant the app holds.
+   val answer={
     scope.launch{runCatching{client().permissionController.getGrantedPermissions()}.onSuccess{granted->
      val(r,w)=HealthPermissions.grantedTypes(granted,read,write)
      completion.ok(mapOf("read" to WireValue.Text(JSONArray(r).toString()),"write" to WireValue.Text(JSONArray(w).toString())))
     }.onFailure{completion.fail(it)}}
-   }}.onFailure{completion.fail(it)}
+   }
+   val intent=PermissionController.createRequestPermissionResultContract().createIntent(context,requested)
+   val runtimePermissions=HealthPermissions.runtimeRequest(intent.action,intent.getStringArrayExtra(RequestMultiplePermissions.EXTRA_PERMISSIONS))
+   if(runtimePermissions!=null){
+    // Android 14+: health permissions are runtime permissions, and the contract's intent is the
+    // androidx RequestMultiplePermissions one, which only an ActivityResultRegistry can start.
+    // The activity requests them itself; the platform routes them to Health Connect's screen.
+    val permissionHost=context as? PermissionHost
+    if(permissionHost==null){completion.fail(IllegalStateException("Health authorization requires the PAM Native activity."));return@post}
+    runCatching{permissionHost.requestPamPermissionsAgain(runtimePermissions){answer()}}.onFailure{completion.fail(it)}
+   }else{
+    runCatching{host.launchForResult(intent){_,_->answer()}}.onFailure{completion.fail(it)}
+   }
   }
  }
  private fun types(v:Map<String,WireValue>,key:String):List<Int>{val array=JSONArray(v.text(key).ifEmpty{"[]"});return List(array.length()){array.getInt(it)}}

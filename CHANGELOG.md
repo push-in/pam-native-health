@@ -12,6 +12,10 @@
   result. `$granted` is `true` only when every requested type was granted, and a third callback argument,
   `HealthAuthorization`, lists the requested types the user granted. It used to answer `true` as soon as the screen
   was started, before the user decided.
+- Android 14 and later: `requestAuthorization()` opens Health Connect's permission screen. It failed whenever a
+  requested type was not granted yet: health permissions are runtime permissions there, and the plugin started the
+  permission contract's intent, which only an `ActivityResultRegistry` can start (`ActivityNotFoundException`). The
+  plugin now requests them through the PAM Native activity, which hands them to Health Connect.
 - Android: requesting a type the app does not declare fails before the screen opens, with a `configuration:` error
   naming the lines to add to `pam-native.json`.
 - Android: the plugin provides the privacy policy screen Health Connect requires before it shows its permission

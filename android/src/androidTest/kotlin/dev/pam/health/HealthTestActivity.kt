@@ -3,15 +3,19 @@ package dev.pam.health
 import android.app.Activity
 import android.content.Intent
 import android.content.IntentSender
+import android.content.pm.PackageManager
 import dev.pam.nativeapp.ActivityResultHost
+import dev.pam.nativeapp.PermissionHost
 
 /**
  * A foreground Activity for the instrumented tests, standing in for the PAM
  * Native activity: the Health Connect permission screen goes through
- * [ActivityResultHost].
+ * [ActivityResultHost] up to Android 13 and through [PermissionHost]'s
+ * requestPermissions() from Android 14, as in PamActivity.
  */
-class HealthTestActivity : Activity(), ActivityResultHost {
+class HealthTestActivity : Activity(), ActivityResultHost, PermissionHost {
     private val pending = mutableMapOf<Int, (Int, Intent?) -> Unit>()
+    private val permissionCallbacks = mutableMapOf<Int, (Boolean) -> Unit>()
     private var nextRequest = 1
 
     override val isActivityResultHostActive: Boolean
@@ -39,6 +43,27 @@ class HealthTestActivity : Activity(), ActivityResultHost {
         } else {
             @Suppress("DEPRECATION")
             super.onActivityResult(requestCode, resultCode, data)
+        }
+    }
+
+    override fun requestPamPermission(permission: String, callback: (Boolean) -> Unit) =
+        requestPamPermissionsAgain(arrayOf(permission), callback)
+
+    override fun requestPamPermissions(permissions: Array<String>, callback: (Boolean) -> Unit) =
+        requestPamPermissionsAgain(permissions, callback)
+
+    override fun requestPamPermissionsAgain(permissions: Array<String>, callback: (Boolean) -> Unit) {
+        val request = nextRequest++
+        permissionCallbacks[request] = callback
+        requestPermissions(permissions, request)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        val callback = permissionCallbacks.remove(requestCode)
+        if (callback != null) {
+            callback(grantResults.any { it == PackageManager.PERMISSION_GRANTED })
+        } else {
+            super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         }
     }
 }
