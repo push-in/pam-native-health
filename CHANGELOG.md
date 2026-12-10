@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.1 - 2026-12-10
+
+### Fixed
+
+- Android 9-13: Health Connect was always unavailable. There, Health Connect is the separate
+  `com.google.android.apps.healthdata` app, and package visibility hid it from the app, so `availability` said
+  unavailable and `read`, `write`, `needsAuthorization` and the `requestAuthorization()` answer failed with
+  "Service not available". The plugin's manifest now queries that package, as the Health Connect guide asks.
+
 ## 0.3.0 - 2026-12-10
 
 ### Changed
