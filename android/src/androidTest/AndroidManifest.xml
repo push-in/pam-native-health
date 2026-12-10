@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The plugin declares no health type (0.3.0); the tests run as an app that declares steps
+         (granted by a test) and weight (never granted). -->
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_WEIGHT" />
+
+    <application>
+        <activity
+            android:name="dev.pam.health.HealthTestActivity"
+            android:exported="false" />
+    </application>
+</manifest>

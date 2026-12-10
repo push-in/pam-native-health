@@ -17,12 +17,16 @@ PAM Native autolinks Health Connect on Android and HealthKit, usage descriptions
 
 ```php
 use Pam\Native\Health\Health;
+use Pam\Native\Health\HealthAuthorization;
 use Pam\Native\Health\HealthDataType;
 
 $health = new Health();
+// Once, at boot: Health Connect links to it from its permission screen (Android needs it first).
+$health->privacyPolicy('https://example.com/privacy');
 $types = [HealthDataType::Steps, HealthDataType::HeartRate];
 
-$health->requestAuthorization($types, [], function (bool $granted, ?string $error) use ($health): void {
+$health->requestAuthorization($types, [], function (bool $granted, ?string $error, ?HealthAuthorization $authorization) use ($health): void {
+    // Android answers when the Health Connect screen closes; $authorization lists the granted types.
     if (!$granted) {
         return;
     }
@@ -36,7 +40,7 @@ $health->requestAuthorization($types, [], function (bool $granted, ?string $erro
 });
 ```
 
-Supported typed data includes steps, heart rate, weight, active calories, and sleep. Test authorization denial and empty-result behavior on physical devices before shipping.
+Supported typed data includes steps, heart rate, weight, active calories, and sleep. On Android the app declares the permission of each type it requests in `android.permissions` (see the README table); the callback runs when the Health Connect screen closes, with the granted types in `HealthAuthorization`. Test authorization denial and empty-result behavior on physical devices before shipping.
 
 ## What installation does
 

@@ -37,12 +37,16 @@ New to PAM? Create a project with `pam init my-app --template native` (see the [
 
 ```php
 use Pam\Native\Health\Health;
+use Pam\Native\Health\HealthAuthorization;
 use Pam\Native\Health\HealthDataType;
 
 $health = new Health();
+// Once, at boot: Health Connect links to it from its permission screen (Android needs it first).
+$health->privacyPolicy('https://example.com/privacy');
 $types = [HealthDataType::Steps, HealthDataType::HeartRate];
 
-$health->requestAuthorization($types, [], function (bool $granted, ?string $error) use ($health): void {
+$health->requestAuthorization($types, [], function (bool $granted, ?string $error, ?HealthAuthorization $authorization) use ($health): void {
+    // Android answers when the Health Connect screen closes; $authorization lists the granted types.
     if (!$granted) {
         return;
     }
@@ -56,7 +60,7 @@ $health->requestAuthorization($types, [], function (bool $granted, ?string $erro
 });
 ```
 
-Supported typed data: steps, heart rate, weight, active calories and sleep. HealthKit intentionally does not reveal denied read access, so the API exposes `needsAuthorization()` rather than claiming a read permission is granted. Empty reads may mean no data or no accessible data.
+Supported typed data: steps, heart rate, weight, active calories and sleep. On Android, `$granted` is `true` only when the user granted every requested type, and `$authorization` lists the requested types they granted. HealthKit intentionally does not reveal denied read access: on iOS `$granted` is `true` once the sheet closes, `$authorization` is `null`, and `needsAuthorization()` tells whether to ask again. Empty reads may mean no data or no accessible data.
 
 <a id="platform-support"></a>
 ## <picture><img src=".github/assets/icons/grid.svg" width="22" height="22" alt=""></picture> Platform support
@@ -72,10 +76,37 @@ Supported typed data: steps, heart rate, weight, active calories and sleep. Heal
 
 | Platform | Declared by the plugin |
 | --- | --- |
-| Android | `android.permission.health.READ_*` and `WRITE_*` for `STEPS`, `HEART_RATE`, `WEIGHT`, `ACTIVE_CALORIES_BURNED` and `SLEEP` |
+| Android | No health data permission: the app declares the types it uses (below) |
 | iOS | `NSHealthShareUsageDescription` ("Allow this app to read the health data you choose."), `NSHealthUpdateUsageDescription` ("Allow this app to save health data you choose."), HealthKit entitlement (`ios/App.entitlements`) |
 
 Authorization is granular and requested only for the enum types the app supplies. Treat all health data as sensitive, minimize retention, and never log samples by default.
+
+**Android: declare the data types the app uses.** Google Play's [health permissions policy](https://support.google.com/googleplay/android-developer/answer/12991134) says an app that does not need a data type must not request it, and every declared type goes into the app's Health apps declaration in the Play Console. The plugin therefore declares none: list exactly the permissions the app requests in `android.permissions` of `pam-native.json`.
+
+| `HealthDataType` | Read (`requestAuthorization($read, …)`) | Write (`requestAuthorization(…, $write, …)`) |
+| --- | --- | --- |
+| `Steps` | `android.permission.health.READ_STEPS` | `android.permission.health.WRITE_STEPS` |
+| `HeartRate` | `android.permission.health.READ_HEART_RATE` | `android.permission.health.WRITE_HEART_RATE` |
+| `Weight` | `android.permission.health.READ_WEIGHT` | `android.permission.health.WRITE_WEIGHT` |
+| `ActiveCalories` | `android.permission.health.READ_ACTIVE_CALORIES_BURNED` | `android.permission.health.WRITE_ACTIVE_CALORIES_BURNED` |
+| `Sleep` | `android.permission.health.READ_SLEEP` | `android.permission.health.WRITE_SLEEP` |
+
+```json
+{
+    "android": {
+        "permissions": [
+            "android.permission.health.READ_STEPS",
+            "android.permission.health.READ_HEART_RATE"
+        ]
+    }
+}
+```
+
+Requesting a type the app does not declare fails before the Health Connect screen opens, with `$error` naming the lines to add (`configuration: the app does not declare …`, `HealthError::Configuration`).
+
+**Android: privacy policy.** Health Connect shows its permission screen only to an app with a privacy policy screen, and links to it from that screen and from its settings. The plugin provides the screen: it opens in the browser the https URL the app registers with `privacyPolicy()`, which is kept on the device. Call `privacyPolicy()` at boot; until a URL is registered, `requestAuthorization()` fails with `HealthError::Configuration` before the screen opens. iOS has no such screen and accepts the call.
+
+Failures reach `$error` as `"<code>: <detail>"`; `HealthError::fromFailure($error)` returns `HealthError::Configuration` for a setup mistake (a type missing from `android.permissions`, no privacy policy) and `HealthError::Platform` otherwise.
 
 <a id="what-you-can-build"></a>
 ## <picture><img src=".github/assets/icons/sparkle.svg" width="22" height="22" alt=""></picture> What you can build
