@@ -69,7 +69,7 @@ Supported typed data: steps, heart rate, weight, active calories and sleep. On A
 | --- | --- | --- |
 | Android | API 26+ | Health Connect client 1.1.0 |
 | iOS | 15.0+ | HealthKit, with entitlements |
-| PAM Native | 0.8.0 to < 2.0.0 | From `pam-native.plugin.json`; PHP 8.5+ |
+| PAM Native | 1.46.0 to < 2.0.0 | From `pam-native.plugin.json`; PHP 8.5+ |
 
 <a id="requirements"></a>
 ## <picture><img src=".github/assets/icons/shield.svg" width="22" height="22" alt=""></picture> Permissions and requirements
