@@ -1,5 +1,5 @@
 <?php
-declare(strict_types=1);namespace Pam\Native\Health;use Closure;use InvalidArgumentException;use Pam\Native\Modules\NativeModuleResult;use Pam\Native\Modules\NativeModules;final class Health{public function availability(Closure$complete):int{return NativeModules::call('health','availability',[],static function(NativeModuleResult$r)use($complete){$complete(HealthAvailability::tryFrom((int)($r->values()['availability']??2))??HealthAvailability::Unavailable);});}/**
+declare(strict_types=1);namespace Pam\Native\Health;use Closure;use InvalidArgumentException;use Pam\Native\Modules\NativeModuleResult;use Pam\Native\Modules\NativeModules;final class Health{public function availability(Closure$complete):int{return NativeModules::call('health','availability',[],static function(NativeModuleResult$r)use($complete){$complete($r->succeeded()?(HealthAvailability::tryFrom((int)($r->values()['availability']??2))??HealthAvailability::Unavailable):HealthAvailability::Unavailable);});}/**
  * Opens the system authorization screen. `$complete(bool $granted, ?string $error, ?HealthAuthorization $authorization)`:
  * on Android it runs when the screen closes, `$granted` says whether every requested type was granted and
  * `$authorization` lists the requested types that were; a type the app does not declare in `android.permissions`

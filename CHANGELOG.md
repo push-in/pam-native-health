@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+
+- `availability()` completes when the platform call fails. The PHP side used to decode the
+  failure message as a wire map, so the callback never ran and the app got a "Wire payload is
+  truncated." error instead. A failure now completes with `Unavailable`.
+
 ### Documentation
 
 - README: the PAM Native row of the requirements table says 1.46.0 to < 2.0.0, the range of
