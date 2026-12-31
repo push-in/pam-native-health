@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.2 - 2026-12-31
 
 ### Fixed
 
@@ -12,7 +12,7 @@
 
 - README: the PAM Native row of the requirements table says 1.46.0 to < 2.0.0, the range of
   `pam-native.plugin.json`. It said 0.8.0 to < 2.0.0, so a project on an older core read that the
-  plugin was compatible and Composer and `pam` refused it (push-in/pam-team#147).
+  plugin was compatible and Composer and `pam` refused it.
 
 ## 0.3.1 - 2026-12-10
 
