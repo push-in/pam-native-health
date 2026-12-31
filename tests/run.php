@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Pam\Native\Health\Health;
 use Pam\Native\Health\HealthAuthorization;
+use Pam\Native\Health\HealthAvailability;
 use Pam\Native\Health\HealthDataType;
 use Pam\Native\Health\HealthError;
 use Pam\Native\Health\HealthSample;
@@ -77,6 +78,28 @@ $request = $health->requestAuthorization([HealthDataType::Steps], [], static fun
 });
 Runtime::dispatchModuleResult($request, ModuleResultStatus::Failure->value, $message);
 $assert($answer === [false, $message, null], 'The configuration error must reach the callback.');
+
+// A failed availability() completes once with Unavailable: the failure is the
+// platform's message, not a wire map. App::onError() sees what a callback
+// throws; the render after a dispatch fails here only because no app is booted.
+$errors = [];
+Pam\Native\App::onError(static function (mixed $error) use (&$errors): void {
+    if (!$error instanceof LogicException || $error->getMessage() !== 'Pam Native has not been booted.') {
+        $errors[] = $error;
+    }
+});
+foreach ([
+    [ModuleResultStatus::Failure, 'Health Connect is not installed.', [HealthAvailability::Unavailable]],
+    [ModuleResultStatus::Success, Wire::map(['availability' => HealthAvailability::Available->value]), [HealthAvailability::Available]],
+] as [$status, $payload, $expected]) {
+    $answers = [];
+    $request = $health->availability(static function (HealthAvailability $availability) use (&$answers): void {
+        $answers[] = $availability;
+    });
+    Runtime::dispatchModuleResult($request, $status->value, $payload);
+    $assert($answers === $expected, "availability() on {$status->name} must complete once with {$expected[0]->name}.");
+}
+$assert($errors === [], 'A failed availability() must not reach App::onError().');
 
 // iOS answers with no types: HealthKit hides read denials, so the sheet closing is the answer.
 $answer = null;
