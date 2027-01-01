@@ -129,8 +129,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       # HealthModuleInstrumentedTest: Health Connect is part of Android 14, so the
       # permission screen opens on the emulator; authorize() must answer only when
-      # it closes, with the granted types, and refuse undeclared types first
-      # (push-in/pam-team#399).
+      # it closes, with the granted types, and refuse undeclared types first.
       - name: Run the instrumented tests
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
@@ -140,7 +139,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
           # Not connectedDebugAndroidTest: it installs with -g, which grants the health
-          # permissions the dismiss test needs ungranted (push-in/pam-team#399).
+          # permissions the dismiss test needs ungranted.
           script: sh .github/scripts/run-instrumented-tests.sh
       - name: Keep the lint and test reports
         if: always()
