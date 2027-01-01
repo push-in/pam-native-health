@@ -28,7 +28,7 @@ import org.junit.runner.RunWith
 
 /**
  * authorize() answers when the Health Connect screen closes, with what the user granted, and
- * refuses types the app does not declare before the screen opens (push-in/pam-team#399).
+ * refuses types the app does not declare before the screen opens.
  * 0.2.1 answered SUCCESS as soon as it started the screen.
  */
 @RunWith(AndroidJUnit4::class)

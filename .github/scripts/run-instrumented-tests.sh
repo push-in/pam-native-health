@@ -4,7 +4,7 @@
 # every runtime permission the test APK declares, health ones included, so the
 # Health Connect screen would close at once; and a test cannot revoke a grant,
 # because the platform kills the app's process (here, the instrumentation)
-# after a revoke (push-in/pam-team#399).
+# after a revoke.
 #
 # Expects the APK from `assembleDebugAndroidTest`.
 set -eu
